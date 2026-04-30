@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PhishGuard</title>
+
+<style>
+:root {
+  --bg: #f9fafb;
+  --card: #ffffff;
+  --border: #e5e7eb;
+  --text: #111827;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  --danger: #dc2626;
+  --safe: #16a34a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 40px 20px;
+}
+
+.container {
+  max-width: 700px;
+  margin: auto;
+}
+
+/* Header */
+header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+h1 {
+  font-size: 34px;
+  margin-bottom: 6px;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Card */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px;
+  margin-bottom: 20px;
+}
+
+/* Input */
+.input-row {
+  display: flex;
+  gap: 10px;
+}
+
+input {
+  flex: 1;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+button {
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: 12px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover {
+  opacity: 0.9;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Loading */
+.loading {
+  display: none;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Result */
+.result {
+  display: none;
+}
+
+.result-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.result-url {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* Confidence */
+.meter {
+  margin-top: 12px;
+}
+
+.bar {
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+}
+
+/* Reasons */
+ul {
+  margin-top: 14px;
+  padding-left: 18px;
+}
+
+li {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+/* Status */
+.safe { color: var(--safe); }
+.danger { color: var(--danger); }
+
+/* Error */
+.error {
+  display: none;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+/* Footer */
+footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 40px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<header>
+  <h1>PhishGuard</h1>
+  <p class="subtitle">Paste a link and check if it looks suspicious</p>
+</header>
+
+<div class="card">
+  <div class="input-row">
+    <input id="urlInput" placeholder="Enter URL..." />
+    <button id="btn" onclick="analyze()">Check</button>
+  </div>
+</div>
+
+<div class="loading" id="loading">Checking...</div>
+<div class="error" id="error"></div>
+
+<div class="card result" id="result">
+  <div class="result-title" id="title"></div>
+  <div class="result-url" id="url"></div>
+
+  <div class="meter">
+    <div id="confidence"></div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+  </div>
+
+  <ul id="reasons"></ul>
+</div>
+
+<footer>Built by Rishi · 2025</footer>
+
+</div>
+
+<script>
+const input = document.getElementById("urlInput");
+const btn = document.getElementById("btn");
+const loading = document.getElementById("loading");
+const result = document.getElementById("result");
+const error = document.getElementById("error");
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter") analyze();
+});
+
+async function analyze() {
+  const url = input.value.trim();
+  if (!url) return;
+
+  btn.disabled = true;
+  result.style.display = "none";
+  error.style.display = "none";
+  loading.style.display = "block";
+
+  try {
+    const res = await fetch("/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
+    });
+
+    const data = await res.json();
+    loading.style.display = "none";
+
+    if (!res.ok || data.error) {
+      showError(data.error || "Something went wrong");
+      return;
+    }
+
+    render(data);
+
+  } catch {
+    loading.style.display = "none";
+    showError("Server not responding. Try again.");
+  }
+
+  btn.disabled = false;
+}
+
+function showError(msg) {
+  error.textContent = msg;
+  error.style.display = "block";
+}
+
+function render(data) {
+  const isPhishing = data.result === "phishing";
+
+  const title = document.getElementById("title");
+  const url = document.getElementById("url");
+  const confidence = document.getElementById("confidence");
+  const fill = document.getElementById("fill");
+  const reasons = document.getElementById("reasons");
+
+  title.textContent = isPhishing ? "Phishing detected" : "Looks safe";
+  title.className = isPhishing ? "result-title danger" : "result-title safe";
+
+  url.textContent = data.url;
+  confidence.textContent = "Confidence: " + data.confidence + "%";
+  fill.style.width = data.confidence + "%";
+
+  reasons.innerHTML = "";
+
+  if (isPhishing && data.reasons?.length) {
+    data.reasons.forEach(r => {
+      const li = document.createElement("li");
+      li.textContent = r;
+      reasons.appendChild(li);
+    });
+  } else {
+    const li = document.createElement("li");
+    li.textContent = "No obvious issues found.";
+    reasons.appendChild(li);
+  }
+
+  result.style.display = "block";
+}
+</script>
+
+</body>
+</html>
